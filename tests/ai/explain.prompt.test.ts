@@ -176,4 +176,24 @@ describe("buildExplainPrompt", () => {
 
         expect(prompt).toContain("INCOMPLETE WEBPAGE EXTRACTION");
     });
+
+    it("tells the model not to greet or introduce itself", () => {
+        const prompt = buildExplainPrompt({
+            task: "explain",
+            context: mockContext,
+        });
+
+        expect(prompt).toContain("Do not greet the user");
+        expect(prompt).not.toContain("You are PagePilot");
+    });
+
+    it("asks the model to say so first when the page lacks the answer", () => {
+        const prompt = buildExplainPrompt({
+            task: "ask",
+            context: mockContext,
+            question: "What is deep learning?",
+        });
+
+        expect(prompt).toContain("begin your reply by saying so");
+    });
 });
