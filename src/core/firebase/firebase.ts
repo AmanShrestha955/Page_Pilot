@@ -20,9 +20,19 @@ export const firebaseApp = getApps().length
     ? getApp()
     : initializeApp(firebaseConfig);
 
-if (!import.meta.env.DEV) {
+// if (!import.meta.env.DEV) {
+//     throw new Error(
+//         "Production App Check provider has not been configured."
+//     );
+// }
+
+const debugToken = (
+    import.meta.env.VITE_APPCHECK_DEBUG_TOKEN as string | undefined
+)?.trim();
+
+if (!import.meta.env.DEV && !debugToken) {
     throw new Error(
-        "Production App Check provider has not been configured."
+        "App Check isn't configured. Set VITE_APPCHECK_DEBUG_TOKEN in .env.local and rebuild."
     );
 }
 
@@ -31,7 +41,7 @@ if (!import.meta.env.DEV) {
     self as typeof self & {
         FIREBASE_APPCHECK_DEBUG_TOKEN?: boolean | string;
     }
-).FIREBASE_APPCHECK_DEBUG_TOKEN = true;
+).FIREBASE_APPCHECK_DEBUG_TOKEN = debugToken || true;
 
 export const appCheck = initializeAppCheck(firebaseApp, {
     provider: new CustomProvider({
