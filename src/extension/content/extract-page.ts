@@ -128,7 +128,7 @@ function readBlocks(): { blocks: Block[]; title?: string } {
     return { blocks: collectBlocks(fallbackRoot()) };
 }
 
-function readSelection(): string | undefined {
+export function readSelection(): string | undefined {
     const raw = removeCitationMarkers(window.getSelection()?.toString() ?? "");
     const cleaned = raw
         .replace(/[ \t]+/g, " ")

@@ -87,12 +87,12 @@ export default function App() {
     const current = outcome && outcome.url === context?.url ? outcome : null;
 
     const busy = loading || aiLoading;
-    const hasSelection = !!context?.selectedText;
+    const hasSelection = Boolean(context?.selectedText?.trim());
     const isAsk = task === "ask";
     const canRun = !busy && (!isAsk || question.trim().length > 0);
 
-    // Whole-page requests are the ones most likely to be too large for the device.
-    const needsWholePage = task === "summarize" || task === "ask" || !hasSelection;
+    // Summarize always uses the full page; other tasks use the page only without a selection.
+    const needsWholePage = task === "summarize" || !hasSelection;
     const showOnDeviceHint = mode === "on-device" && needsWholePage;
 
     function selectTask(next: AITask) {

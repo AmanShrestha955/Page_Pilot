@@ -1,6 +1,6 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { PageContext } from "../../core/types/ai";
-import type { PageContextResponse } from "../../extension/messaging/types";
+import type { ExtensionMessage, PageContextResponse } from "../../extension/messaging/types";
 
 export function usePageContext() {
     const [context, setContext] = useState<PageContext | null>(null);
@@ -63,6 +63,48 @@ export function usePageContext() {
         } finally {
             if (id === latest.current) setLoading(false);
         }
+    }, []);
+
+
+    useEffect(() => {
+        const handleSelectionChange = (
+            message: ExtensionMessage,
+            sender: chrome.runtime.MessageSender
+        ) => {
+            if (message.type !== "SELECTION_CHANGED") return;
+
+            const senderTabId = sender.tab?.id;
+            if (senderTabId === undefined) return;
+
+            void chrome.tabs
+                .query({ active: true, currentWindow: true })
+                .then(([activeTab]) => {
+                    if (activeTab?.id !== senderTabId) return;
+
+                    setContext((current) => {
+                        if (!current) return current;
+
+                        return {
+                            ...current,
+                            selectedText: message.selectedText.trim()
+                                ? message.selectedText
+                                : undefined,
+                        };
+                    });
+                })
+                .catch((error) => {
+                    console.error(
+                        "PagePilot selection update failed:",
+                        error
+                    );
+                });
+        };
+
+        chrome.runtime.onMessage.addListener(handleSelectionChange);
+
+        return () => {
+            chrome.runtime.onMessage.removeListener(handleSelectionChange);
+        };
     }, []);
 
     return { context, error, loading, refresh };

@@ -58,18 +58,33 @@ describe("buildExplainPrompt", () => {
         expect(prompt).toContain("Summarize the entire webpage");
     });
 
-    it("preserves full page context and selected passage for ask", () => {
+    it("uses selected text as the material for Ask when a passage is selected", () => {
         const prompt = buildExplainPrompt({
             task: "ask",
             context: mockContext,
             question: "What is supervised learning?",
         });
 
-        expect(prompt).toContain(mockContext.content);
         expect(prompt).toContain(mockContext.selectedText);
         expect(prompt).toContain(
-            "What is supervised learning?"
+            '"materialToAnalyze": "Supervised learning uses labeled data."'
         );
+        expect(prompt).not.toContain(mockContext.content);
+        expect(prompt).toContain("What is supervised learning?");
+    });
+
+    it("uses the full page for Ask when no passage is selected", () => {
+        const prompt = buildExplainPrompt({
+            task: "ask",
+            context: {
+                ...mockContext,
+                selectedText: undefined,
+            },
+            question: "What is supervised learning?",
+        });
+
+        expect(prompt).toContain(mockContext.content);
+        expect(prompt).toContain("full webpage material");
     });
 
     it("uses simpler-language instructions for simplify", () => {
@@ -138,17 +153,33 @@ describe("buildExplainPrompt", () => {
         );
     });
 
-    it("should disclose incomplete extraction for Ask", () => {
+    it("should disclose incomplete extraction for full-page Ask", () => {
         const prompt = buildExplainPrompt({
             task: "ask",
             context: {
                 ...mockContext,
+                selectedText: undefined,
                 truncated: true,
             },
             question: "What is supervised learning?",
         });
 
         expect(prompt).toContain("INCOMPLETE WEBPAGE EXTRACTION");
+    });
+
+    it("should not require complete extraction when asking about selected text", () => {
+        const prompt = buildExplainPrompt({
+            task: "ask",
+            context: {
+                ...mockContext,
+                truncated: true,
+            },
+            question: "What does this passage mean?",
+        });
+
+        expect(prompt).not.toContain("INCOMPLETE WEBPAGE EXTRACTION");
+        expect(prompt).toContain(mockContext.selectedText);
+        expect(prompt).not.toContain(mockContext.content);
     });
 
     it("should not disclose incomplete extraction when explaining selected text", () => {

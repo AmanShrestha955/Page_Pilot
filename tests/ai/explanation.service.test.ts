@@ -150,6 +150,40 @@ describe("explainPage", () => {
         expect(mockedGenerateHybridGemini).not.toHaveBeenCalled();
     });
 
+    it("should allow on-device Ask about selected text without including the full page", async () => {
+        mockedGenerateHybridGemini.mockResolvedValue({
+            text: "The phrase refers to investment, income, and employment.",
+            source: "on-device",
+        });
+
+        const request = createRequest({
+            task: "ask",
+            question: "What does this phrase mean?",
+            inferenceMode: "on-device",
+            context: {
+                ...validContext,
+                content: "FULL_PAGE_ONLY_CONTENT ".repeat(1000),
+                selectedText: "लगानी, आम्दानी र रोजगारी",
+                truncated: true,
+            },
+        });
+
+        const response = await explainPage(request);
+
+        expect(response.inference.source).toBe("on-device");
+        expect(mockedGenerateHybridGemini).toHaveBeenCalledOnce();
+        expect(mockedGenerateHybridGemini).toHaveBeenCalledWith(
+            expect.any(String),
+            "on-device"
+        );
+
+        const prompt = mockedGenerateHybridGemini.mock.calls[0][0];
+
+        expect(prompt).toContain("लगानी, आम्दानी र रोजगारी");
+        expect(prompt).not.toContain("FULL_PAGE_ONLY_CONTENT");
+        expect(prompt).not.toContain("INCOMPLETE WEBPAGE EXTRACTION");
+    });
+
     it("should support strict on-device inference", async () => {
         mockedGenerateHybridGemini.mockResolvedValue({
             text: "Supervised learning uses labeled examples.",

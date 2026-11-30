@@ -34,18 +34,20 @@ function validateRequest(request: AIRequest): void {
     const hasSelectedText = Boolean(request.context.selectedText?.trim());
     const hasPageContent = Boolean(request.context.content?.trim());
 
-    // Summarization and Ask require the wider webpage context.
+    // Summarization always requires the page. Ask requires it only
+    // when the user has not selected a passage.
     if (
-        (request.task === "summarize" || request.task === "ask") &&
+        (request.task === "summarize" ||
+            (request.task === "ask" && !hasSelectedText)) &&
         !hasPageContent
     ) {
         throw new AIServiceError(
             "NO_PAGE_CONTENT",
-            "Full webpage content is required for this task."
+            "Full webpage content is required when no passage is selected."
         );
     }
 
-    // Explain and simplify can operate on selected text alone.
+    // Other tasks can operate on either selected text or page content.
     if (
         request.task !== "summarize" &&
         request.task !== "ask" &&
@@ -69,11 +71,11 @@ function validateRequest(request: AIRequest): void {
 /**
  * Determines whether the requested task depends on the full extracted page.
  *
- * Explain and simplify can use a selected passage as their complete target.
- * Summarize and ask always need the wider page context.
+ * Explain, simplify, and Ask can use a selected passage as their target.
+ * Summarize always requires the full extracted page.
  */
 function requiresFullPageContext(request: AIRequest): boolean {
-    if (request.task === "summarize" || request.task === "ask") {
+    if (request.task === "summarize") {
         return true;
     }
 

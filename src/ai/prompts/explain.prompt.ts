@@ -11,18 +11,17 @@ export function buildExplainPrompt(request: AIRequest): string {
 
     const selectedText = context.selectedText?.trim();
 
-    // Explain and simplify can focus on selected text.
-    // Summarize and ask must retain the full extracted webpage context.
+    // Explain, simplify, and Ask can focus on selected text.
+    // Summarize always requires the full extracted webpage context.
     const usesSelectedText =
-        (task === "explain" || task === "simplify") &&
+        (task === "explain" || task === "simplify" || task === "ask") &&
         Boolean(selectedText);
 
     const focusedText =
         usesSelectedText ? selectedText : context.content;
 
-    // A selected passage is the intended scope for explain/simplify.
-    // For other cases, truncated extraction means the available page
-    // material does not represent the entire original webpage.
+    // A selected passage is the intended scope for explain, simplify, and Ask.
+    // Full-page tasks must disclose when extraction is incomplete.
     const incompleteContext =
         context.truncated === true && !usesSelectedText;
 
@@ -35,10 +34,12 @@ export function buildExplainPrompt(request: AIRequest): string {
 
         summarize:
             "Summarize the entire webpage material provided, preserving its main arguments, important facts, and key concepts. If extraction is incomplete, summarize only the available material and disclose the limitation.",
-        ask:
-            `Answer the user's question using the provided webpage material as your primary source.
-User's question: ${question ?? ""}
-If a selected passage is provided, use it as the user's area of focus, but consider the wider webpage context when answering.`,
+        ask: usesSelectedText
+            ? `Answer the user's question specifically about the selected passage.
+Treat the selected passage as the complete scope of the request. Do not assume or invent information from the rest of the webpage.
+User's question: ${question ?? ""}`
+            : `Answer the user's question using the full webpage material as your primary source.
+User's question: ${question ?? ""}`,
     };
 
     const contextData = {
@@ -46,7 +47,6 @@ If a selected passage is provided, use it as the user's area of focus, but consi
         webpageURL: context.url,
         relevantHeadings: context.headings,
         materialToAnalyze: focusedText,
-        selectedPassage: task === "ask" ? selectedText : undefined,
         extractionStatus: incompleteContext
             ? "INCOMPLETE: Only part of the original webpage was extracted."
             : "The available extracted material is being provided.",
