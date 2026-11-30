@@ -1,4 +1,3 @@
-
 import { generateHybridGemini, initializeDeviceModel } from "../models/gemini";
 import { buildExplainPrompt } from "../prompts/explain.prompt";
 
@@ -94,6 +93,10 @@ function requiresFullPageContext(request: AIRequest): boolean {
 }
 
 
+function isNonEnglish(language: string | undefined): boolean {
+    return Boolean(language) && language!.trim().toLowerCase() !== "english";
+}
+
 interface PreparedInference {
     preparedRequest: AIRequest;
     prompt: string;
@@ -136,6 +139,16 @@ function prepareInference(request: AIRequest): PreparedInference {
 
     let effectiveMode = requestedMode;
 
+    // On-device output is configured for English only.
+    const needsCloudLanguage = isNonEnglish(request.language);
+
+    if (requestedMode === "on-device" && needsCloudLanguage) {
+        throw new AIServiceError(
+            "INVALID_REQUEST",
+            "On-device inference only answers in English. Switch to Auto or Cloud for other languages."
+        );
+    }
+
     if (requestedMode === "on-device") {
         if (incompleteContext) {
             throw new AIServiceError(
@@ -154,7 +167,7 @@ function prepareInference(request: AIRequest): PreparedInference {
 
     if (
         requestedMode === "auto" &&
-        (incompleteContext || !budget.fitsOnDevice)
+        (incompleteContext || !budget.fitsOnDevice || needsCloudLanguage)
     ) {
         effectiveMode = "cloud";
     }

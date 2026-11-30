@@ -1,4 +1,3 @@
-
 import type { AIRequest } from "../../core/types/ai";
 
 export function buildExplainPrompt(request: AIRequest): string {
@@ -7,6 +6,7 @@ export function buildExplainPrompt(request: AIRequest): string {
         context,
         difficulty = "intermediate",
         question,
+        language = "English",
     } = request;
 
     const selectedText = context.selectedText?.trim();
@@ -64,6 +64,7 @@ DIFFICULTY LEVEL:
 ${difficulty}
 
 INSTRUCTIONS:
+- Write your entire answer in ${language}, even if the webpage is written in another language.
 - Start directly with the answer. Do not greet the user, introduce yourself, or mention your name or that you are an AI.
 - If the webpage does not contain the answer to a question, begin your reply by saying so.
 - Use the webpage material as your primary source.

@@ -3,7 +3,7 @@ import { defineManifest } from "@crxjs/vite-plugin";
 export default defineManifest({
     manifest_version: 3,
     name: "PagePilot",
-    version: "0.1.0",
+    version: "0.1.1",
     description: "Understand the internet, not just read it.",
     icons: {
         "16": "icon.png",
@@ -16,7 +16,7 @@ export default defineManifest({
     },
     side_panel: { default_path: "index.html" },
     background: { service_worker: "src/extension/background/service-worker.ts", type: "module" },
-    permissions: ["sidePanel", "activeTab", "scripting", "storage"],
+    permissions: ["sidePanel", "activeTab"],
     content_scripts: [
         {
             matches: ["http://*/*", "https://*/*"],

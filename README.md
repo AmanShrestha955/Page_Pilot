@@ -24,9 +24,10 @@ Most "AI for web pages" tools are a summarize button. That is useful, but it doe
 |---|---|
 | Explain | Breaks down the selection, or the page, with examples where they help |
 | Simplify | Rewrites difficult material in plainer language |
-| Summarize | Gives the main points of the page |
+| Summarize | Gives the main points of the whole page (a selection is ignored) |
 | Ask | Answers a question using the page text, and says so when the page does not contain the answer |
 | Levels | Beginner, Intermediate and Expert explanations |
+| Answer language | Choose the language of the answer (English by default), whatever language the page is in. Non-English answers use the cloud. |
 | Processing modes | **Auto**, **On device** (strict, never uses the cloud) and **Cloud** |
 | Inference transparency | Each answer shows whether it ran on-device or in the cloud, whether it fell back, and which setting was requested |
 | Listen | Reads answers aloud with play, pause, resume and stop |
@@ -39,7 +40,7 @@ All AI inference goes through **Firebase AI Logic** (`firebase/ai`), using its h
 
 | File | Role |
 |---|---|
-| `src/core/firebase/firebase.ts` | Initializes the Firebase app and **App Check** |
+| `src/core/firebase/firebase.ts` | Initializes the Firebase app |
 | `src/ai/models/gemini.ts` | Imports `firebase/ai` and makes the hybrid model call |
 | `src/ai/services/explanation.service.ts` | Validates requests, prepares context, decides routing, and reports the inference source |
 | `src/ai/prompts/explain.prompt.ts` | Builds task prompts and treats page text as untrusted data |
@@ -53,7 +54,7 @@ Routing, in `explanation.service.ts`:
 
 The panel displays the `inference.source` the service returns, not the mode you selected.
 
-Firebase products used: **Firebase AI Logic** and **App Check**.
+Firebase product used: **Firebase AI Logic**.
 
 ## Architecture
 
@@ -88,7 +89,7 @@ tests/         Vitest unit tests
 ### Prerequisites
 
 - Desktop **Google Chrome**
-- **Node.js** 20.19 or newer (22 recommended). npm warns if your version is too old.
+- **Node.js** 24.12 or newer (required by the Firebase packages)
 - A **Firebase project** (the free Spark plan is enough to start)
 
 ### 1. Install
@@ -103,11 +104,8 @@ npm install
 
 1. In the [Firebase console](https://console.firebase.google.com), create a project and register a **Web app**. Copy its configuration values.
 2. Open **Firebase AI Logic** and enable it with the **Gemini Developer API**.
-3. Open **App Check → Apps**, register your web app, then choose **Manage debug tokens**.
-4. Generate a random UUID for your debug token:
-   - PowerShell: `[guid]::NewGuid().ToString()`
-   - Any shell with Node: `node -e "console.log(crypto.randomUUID())"`
-5. Add that UUID as a debug token in the console.
+3. In the Google Cloud console, restrict the API key to the Firebase AI Logic and Firebase Installations APIs, and set a usage quota and billing alert.
+4. App Check is not used. In **App Check**, leave Firebase AI Logic **unenforced** (see Current limitations).
 
 ### 3. Configure environment variables
 
@@ -130,12 +128,9 @@ VITE_FIREBASE_PROJECT_ID=
 VITE_FIREBASE_STORAGE_BUCKET=
 VITE_FIREBASE_MESSAGING_SENDER_ID=
 VITE_FIREBASE_APP_ID=
-VITE_APPCHECK_DEBUG_TOKEN=
 ```
 
-`VITE_APPCHECK_DEBUG_TOKEN` is the UUID you registered. A production build refuses to start without it.
-
-> **Keep `.env.local` and `dist/` private.** The debug token is compiled into the built files, and anyone holding it can bypass App Check for your project. Both are listed in `.gitignore`. Never commit them, and delete the token in the Firebase console when you no longer need it.
+> **Keep `.env.local` private.** It is listed in `.gitignore`. Never commit it.
 
 ### 4. Build and load the extension
 
@@ -158,8 +153,7 @@ On-device inference runs in Chrome itself and depends on your browser, hardware 
 - [Firebase AI Logic hybrid inference on the web](https://firebase.google.com/docs/ai-logic/hybrid/web/get-started)
 - [Chrome built-in AI](https://developer.chrome.com/docs/ai/built-in)
 
-Tested on: Chrome 158.0.8127.38, Windows 11 (26H2),
-No flags were needed.
+Tested on: Chrome 158.0.8127.38, Windows 11 (26H2). No flags were needed.
 
 If on-device AI is not available on your machine, set **Processing** to **Auto** or **Cloud** and PagePilot will still work. Strict **On device** mode will report that on-device AI is unavailable and offer to switch to Auto.
 
@@ -182,8 +176,6 @@ npm run build      # type check and production build
 
 | Symptom | Likely cause and fix |
 |---|---|
-| Blank panel, console says "App Check isn't configured" | `VITE_APPCHECK_DEBUG_TOKEN` was not set when you built. Add it to `.env.local` and rebuild. |
-| `exchangeDebugToken` returns 403 | The token is not registered in the Firebase console, has a typo, or the API key restrictions block the extension. |
 | "PagePilot can't read this page" | Browser pages, the Chrome Web Store and PDFs cannot be read. On other pages, reload the tab and click Refresh. |
 | "On-device AI isn't available" | Your browser or device cannot run Gemini Nano. Switch Processing to Auto or Cloud. |
 | "The AI service is busy" | The cloud model is overloaded. Wait a moment and try again. |
@@ -194,7 +186,9 @@ npm run build      # type check and production build
 - Very long pages are read up to 30,000 characters. Strict on-device mode rejects whole-page tasks on pages that long.
 - Answers do not yet include verified references to page passages.
 - A comprehension quiz is not implemented yet.
-- The App Check debug-token setup is intended for development and judging, not for a public release.
+- App Check is not used, so the Firebase API key is not tied to this extension. Protect it with API restrictions, quotas and billing alerts. Firebase has announced App Check enforcement for AI Logic (shown in the console as Basic, enforcing on 21 Jan 2027). Keep it unenforced, or add a production App Check provider, or requests will be rejected.
+- On-device answers are English only. Other answer languages use the cloud.
+- Summarize always uses the whole page and ignores any selection.
 
 ## Team
 

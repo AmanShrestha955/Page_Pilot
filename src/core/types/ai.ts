@@ -1,4 +1,3 @@
-
 /**
  * The inference tasks supported by the initial MVP.
  */
@@ -53,6 +52,8 @@ export interface AIRequest {
     question?: string;
     difficulty?: Difficulty;
     inferenceMode?: InferenceMode;
+    /** Language the answer should be written in. Defaults to English. */
+    language?: string;
 }
 
 /**

@@ -1,6 +1,3 @@
-
-console.log("[PagePilot] content script loaded");
-
 import { extractPage, readSelection } from "./extract-page";
 import type {
     ExtensionMessage,

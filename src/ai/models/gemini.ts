@@ -1,4 +1,3 @@
-
 import {
     getAI,
     getGenerativeModel,
@@ -19,11 +18,6 @@ const CLOUD_MODEL = "gemini-3.5-flash-lite";
 // Connect Firebase AI Logic to the Gemini Developer API.
 const ai = getAI(firebaseApp, {
     backend: new GoogleAIBackend(),
-});
-
-// Existing cloud-only model. Preserved for backward compatibility.
-const cloudModel = getGenerativeModel(ai, {
-    model: CLOUD_MODEL,
 });
 
 // Cache hybrid model instances by application inference mode.
@@ -123,17 +117,4 @@ export async function generateHybridGemini(
         text,
         source,
     };
-}
-
-/**
- * Legacy cloud-only generation.
- * Kept temporarily so the existing service and tests
- * continue to work during the migration.
- */
-export async function askGemini(
-    prompt: string
-): Promise<string> {
-    const result = await cloudModel.generateContent(prompt);
-
-    return result.response.text();
 }

@@ -21,6 +21,21 @@ const LEVELS: { value: Difficulty; label: string }[] = [
     { value: "advanced", label: "Expert" },
 ];
 
+const LANGUAGES = [
+    "English",
+    "Nepali",
+    "Hindi",
+    "Spanish",
+    "French",
+    "German",
+    "Portuguese",
+    "Chinese",
+    "Japanese",
+    "Korean",
+    "Arabic",
+    "Russian",
+];
+
 const MODES: { value: InferenceMode; label: string }[] = [
     { value: "auto", label: "Auto" },
     { value: "on-device", label: "On device" },
@@ -51,7 +66,7 @@ const TASKS: Record<
         verb: "Summarize",
         working: "Summarizing",
         emptyTitle: "Get the main points of this page.",
-        emptyBody: "Highlight a section to summarize just that part.",
+        emptyBody: "Summarizes the whole page. To work on a passage, use Explain or Simplify.",
     },
     ask: {
         tab: "Ask",
@@ -85,6 +100,7 @@ export default function App() {
     const [difficulty, setDifficulty] = useState<Difficulty>("intermediate");
     const [mode, setMode] = useState<InferenceMode>("auto");
     const [question, setQuestion] = useState("");
+    const [language, setLanguage] = useState("English");
 
     const [outcome, setOutcome] = useState<Outcome | null>(null);
     const [aiLoading, setAiLoading] = useState(false);
@@ -94,7 +110,11 @@ export default function App() {
     const current = outcome && outcome.url === context?.url ? outcome : null;
 
     const busy = loading || aiLoading;
-    const hasSelection = Boolean(context?.selectedText?.trim());
+    // On-device answers are English only.
+    const effectiveLanguage = mode === "on-device" ? "English" : language;
+    // Summarize always works on the whole page, so a selection is ignored for it.
+    const hasSelection =
+        task !== "summarize" && Boolean(context?.selectedText?.trim());
     const isAsk = task === "ask";
     const canRun = !busy && Boolean(context) && (!isAsk || question.trim().length > 0);
 
@@ -117,6 +137,7 @@ export default function App() {
             task,
             difficulty,
             inferenceMode: runMode,
+            language: runMode === "on-device" ? "English" : language,
             ...(isAsk ? { question: q } : {}),
         };
 
@@ -278,7 +299,9 @@ export default function App() {
                             </div>
                         ) : (
                             <p className="mt-4 text-xs text-muted">
-                                Nothing selected. PagePilot will use the whole page.
+                                {task === "summarize"
+                                    ? "Summarize always uses the whole page."
+                                    : "Nothing selected. PagePilot will use the whole page."}
                             </p>
                         )}
                     </section>
@@ -445,6 +468,33 @@ export default function App() {
                     onChange={setDifficulty}
                     disabled={busy}
                 />
+                <div>
+                    <label
+                        htmlFor="answer-language"
+                        className="mb-1.5 block text-xs font-medium text-muted"
+                    >
+                        Answer language
+                    </label>
+                    <select
+                        id="answer-language"
+                        value={effectiveLanguage}
+                        onChange={(e) => setLanguage(e.target.value)}
+                        disabled={busy || mode === "on-device"}
+                        className="w-full rounded-lg bg-paper px-3 py-2 text-sm ring-1 ring-line focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink disabled:opacity-60"
+                    >
+                        {LANGUAGES.map((l) => (
+                            <option key={l} value={l}>
+                                {l}
+                            </option>
+                        ))}
+                    </select>
+                    {mode === "on-device" && (
+                        <p className="mt-1 text-xs text-muted">
+                            On-device answers are in English only. Use Auto or Cloud for
+                            other languages.
+                        </p>
+                    )}
+                </div>
                 <Segmented
                     label="Processing"
                     value={mode}
