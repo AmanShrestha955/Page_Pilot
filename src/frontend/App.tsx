@@ -3,8 +3,14 @@ import { canSwitchToAuto, friendlyError, isRetryable } from "./utils/friendly-er
 import { privacyNote } from "./utils/privacy-note";
 import { usePageContext } from "./hooks/usePageContext";
 import { usePageWatcher } from "./hooks/usePageWatcher";
-import { explainPage } from "../ai/services/explanation.service";
-import type { AIResponse, AITask, Difficulty, InferenceMode } from "../core/types/ai";
+import {
+    explainPage,
+    shouldInitializeDeviceModel,
+    type DeviceInitializationResult,
+    type ModelSetupEvent,
+} from "../ai/services/explanation.service";
+import { initializeDeviceModel } from "../ai/models/gemini";
+import type { AIRequest, AIResponse, AITask, Difficulty, InferenceMode } from "../core/types/ai";
 import { Segmented } from "./components/common/Segmented";
 import { TaskTabs } from "./components/common/TaskTabs";
 import { AnswerCard } from "./components/chat/AnswerCard";
@@ -82,6 +88,7 @@ export default function App() {
 
     const [outcome, setOutcome] = useState<Outcome | null>(null);
     const [aiLoading, setAiLoading] = useState(false);
+    const [modelSetup, setModelSetup] = useState<ModelSetupEvent | null>(null);
 
     // Only show a result while the user is still on the page it was made for.
     const current = outcome && outcome.url === context?.url ? outcome : null;
@@ -89,7 +96,7 @@ export default function App() {
     const busy = loading || aiLoading;
     const hasSelection = Boolean(context?.selectedText?.trim());
     const isAsk = task === "ask";
-    const canRun = !busy && (!isAsk || question.trim().length > 0);
+    const canRun = !busy && Boolean(context) && (!isAsk || question.trim().length > 0);
 
     // Summarize always uses the full page; other tasks use the page only without a selection.
     const needsWholePage = task === "summarize" || !hasSelection;
@@ -105,9 +112,73 @@ export default function App() {
         const q = question.trim();
         if (isAsk && !q) return;
 
+        // Capture the request parameters used by both preflight and inference.
+        const requestBase = {
+            task,
+            difficulty,
+            inferenceMode: runMode,
+            ...(isAsk ? { question: q } : {}),
+        };
+
         setAiLoading(true);
+        setModelSetup(null);
         setOutcome(null);
-        let pageUrl: string | null = null;
+
+        let pageUrl: string | null = context?.url ?? null;
+        let deviceInitialization:
+            | Promise<DeviceInitializationResult>
+            | undefined;
+
+        // Start local model initialization during the click interaction,
+        // before the asynchronous page refresh.
+        if (runMode !== "cloud") {
+            let shouldInitialize = false;
+
+            if (context) {
+                try {
+                    const preflightRequest: AIRequest = {
+                        ...requestBase,
+                        context,
+                    };
+
+                    shouldInitialize =
+                        shouldInitializeDeviceModel(preflightRequest);
+                } catch {
+                    // The refreshed context will be validated by explainPage().
+                    // Do not initialize based on invalid cached context.
+                }
+            }
+
+            if (shouldInitialize) {
+                setModelSetup({ status: "preparing" });
+
+                deviceInitialization = initializeDeviceModel(
+                    (progress) => {
+                        setModelSetup({
+                            status: "downloading",
+                            progress,
+                        });
+                    },
+                    runMode === "on-device" ? "on-device" : "auto"
+                ).then(
+                    (): DeviceInitializationResult => ({ ok: true }),
+                    (error): DeviceInitializationResult => ({
+                        ok: false,
+                        error,
+                    })
+                );
+            } else {
+                // If refreshed context later becomes eligible for local
+                // inference, do not attempt a late initialization without
+                // the original user interaction.
+                deviceInitialization = Promise.resolve({
+                    ok: false,
+                    error: new Error(
+                        "Device initialization was not started during the user interaction."
+                    ),
+                });
+            }
+        }
 
         try {
             // Re-read so the latest selection is included.
@@ -116,16 +187,18 @@ export default function App() {
             pageUrl = pageContext.url;
 
             const response = await explainPage({
-                task,
+                ...requestBase,
                 context: pageContext,
-                difficulty,
-                inferenceMode: runMode,
-                ...(isAsk ? { question: q } : {}),
-            });
+            }, setModelSetup, deviceInitialization);
 
-            setOutcome({ url: pageUrl, question: isAsk ? q : null, response });
+            setOutcome({
+                url: pageUrl,
+                question: isAsk ? q : null,
+                response,
+            });
         } catch (e) {
             console.error(`PagePilot ${task} failed:`, e);
+
             if (pageUrl) {
                 setOutcome({
                     url: pageUrl,
@@ -269,11 +342,49 @@ export default function App() {
                 {/* Loading */}
                 <div aria-live="polite">
                     {aiLoading && (
-                        <div className="space-y-2.5 rounded-xl bg-paper p-4 ring-1 ring-line">
+                        <div className="space-y-3">
+                            {modelSetup && (
+                                <div
+                                    role="status"
+                                    className="space-y-2 rounded-lg bg-paper p-3 ring-1 ring-line"
+                                >
+                                    <p className="text-xs font-medium text-muted">
+                                        {modelSetup.status === "preparing" &&
+                                            "Preparing on-device AI…"}
+                                        {modelSetup.status === "downloading" &&
+                                            `Downloading on-device model… ${Math.round(modelSetup.progress * 100)}%`}
+                                        {modelSetup.status === "ready" &&
+                                            "On-device model ready. Generating answer…"}
+                                        {modelSetup.status === "cloud-fallback" &&
+                                            "On-device model unavailable. Continuing in cloud…"}
+                                    </p>
+
+                                    {modelSetup.status === "downloading" && (
+                                        <div
+                                            className="h-1.5 overflow-hidden rounded-full bg-line"
+                                            role="progressbar"
+                                            aria-label="On-device model download"
+                                            aria-valuemin={0}
+                                            aria-valuemax={100}
+                                            aria-valuenow={Math.round(modelSetup.progress * 100)}
+                                        >
+                                            <div
+                                                className="h-full rounded-full bg-ink transition-[width]"
+                                                style={{
+                                                    width: `${Math.round(modelSetup.progress * 100)}%`,
+                                                }}
+                                            />
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
+                            <div className="space-y-2.5 rounded-xl bg-paper p-4 ring-1 ring-line">
                             <div className="h-3 w-full rounded bg-line motion-safe:animate-pulse" />
                             <div className="h-3 w-11/12 rounded bg-line motion-safe:animate-pulse" />
                             <div className="h-3 w-4/5 rounded bg-line motion-safe:animate-pulse" />
                             <div className="h-3 w-2/3 rounded bg-line motion-safe:animate-pulse" />
+                            </div>
                         </div>
                     )}
                 </div>

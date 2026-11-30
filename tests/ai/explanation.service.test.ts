@@ -1,16 +1,18 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { explainPage } from "../../src/ai/services/explanation.service";
-import { generateHybridGemini } from "../../src/ai/models/gemini";
+import { generateHybridGemini, initializeDeviceModel } from "../../src/ai/models/gemini";
 import type { AIRequest, PageContext } from "../../src/core/types/ai";
 
 // Replace the real Gemini integration with a mock.
 // These tests will never make actual API requests.
 vi.mock("../../src/ai/models/gemini", () => ({
     generateHybridGemini: vi.fn(),
+    initializeDeviceModel: vi.fn(),
 }));
 
 const mockedGenerateHybridGemini = vi.mocked(generateHybridGemini);
+const mockedInitializeDeviceModel = vi.mocked(initializeDeviceModel);
 
 const validContext: PageContext = {
     url: "https://example.com/article",
@@ -54,6 +56,65 @@ describe("explainPage", () => {
             text: "Supervised learning uses labeled examples.",
             source: "cloud",
         });
+        mockedInitializeDeviceModel.mockResolvedValue(undefined);
+    });
+
+    it("should initialize the device model before automatic local inference", async () => {
+        mockedGenerateHybridGemini.mockResolvedValue({
+            text: "Local answer.",
+            source: "on-device",
+        });
+
+        const events: unknown[] = [];
+        await explainPage(createRequest(), (event) => events.push(event));
+
+        expect(mockedInitializeDeviceModel).toHaveBeenCalledOnce();
+        expect(mockedInitializeDeviceModel).toHaveBeenCalledWith(
+            expect.any(Function),
+            "auto"
+        );
+        expect(events).toEqual([
+            { status: "preparing" },
+            { status: "ready" },
+        ]);
+    });
+
+    it("should skip device initialization for cloud-only requests", async () => {
+        await explainPage(createRequest({ inferenceMode: "cloud" }));
+
+        expect(mockedInitializeDeviceModel).not.toHaveBeenCalled();
+    });
+
+    it("should fall back to cloud when automatic device initialization fails", async () => {
+        mockedInitializeDeviceModel.mockRejectedValue(
+            new Error("This browser does not support on-device AI.")
+        );
+
+        const events: unknown[] = [];
+        const response = await explainPage(
+            createRequest(),
+            (event) => events.push(event)
+        );
+
+        expect(mockedGenerateHybridGemini).toHaveBeenCalledWith(
+            expect.any(String),
+            "cloud"
+        );
+        expect(response.inference.source).toBe("cloud");
+        expect(response.inference.fallbackUsed).toBe(true);
+        expect(events).toContainEqual({ status: "cloud-fallback" });
+    });
+
+    it("should reject strict on-device requests when initialization fails", async () => {
+        mockedInitializeDeviceModel.mockRejectedValue(
+            new Error("Device model unavailable")
+        );
+
+        await expect(
+            explainPage(createRequest({ inferenceMode: "on-device" }))
+        ).rejects.toMatchObject({ code: "MODEL_UNAVAILABLE" });
+
+        expect(mockedGenerateHybridGemini).not.toHaveBeenCalled();
     });
 
     it("should return a successful on-device response", async () => {
