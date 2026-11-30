@@ -6,7 +6,7 @@ PagePilot is a Chrome extension that opens in the side panel and helps students 
 
 Built for the Firebase AI Logic **#BuildHybridAI** hackathon (platform: Web, Chrome).
 
-- Demo video: [TODO: add the YouTube link]
+- Demo video: https://youtu.be/yeLOQYr2AWM
 - Repository: https://github.com/AmanShrestha955/Page_Pilot
 
 
