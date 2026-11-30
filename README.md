@@ -208,6 +208,7 @@ npm run build      # type check and production build
 Copyright 2026 Aman Shrestha and Samir Pemi Magar
 
 Licensed under the [Apache License 2.0](LICENSE).
+
 See the [LICENSE](./LICENSE) file for details.
 
 ## Acknowledgements
